@@ -77,6 +77,18 @@ async def test_search_extracts_numeric_id_and_fans_out(respx_mock, async_client)
     assert results[0].id == "rijksmuseum:200105339"
 
 
+async def test_search_asks_only_for_objects_with_images(respx_mock, async_client):
+    route = respx_mock.get(_SEARCH_URL).mock(
+        return_value=httpx.Response(200, json={"orderedItems": []})
+    )
+    provider = RijksmuseumProvider(async_client)
+
+    await provider.search("schoolklas", limit=20)
+
+    assert route.calls.last.request.url.params["imageAvailable"] == "true"
+    assert route.calls.last.request.url.params["title"] == "schoolklas"
+
+
 async def test_browse_delegates_to_search_with_a_broad_dutch_term(respx_mock, async_client):
     # No numeric offset in the new Linked Art API (opaque pageTokens only, see
     # browse()'s comment) — delegates to search() with "de" (Dutch "the/of",

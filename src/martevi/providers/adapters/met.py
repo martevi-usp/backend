@@ -21,7 +21,11 @@ class MetProvider:
     async def search(self, query: str, limit: int = 20) -> list[ArtworkSummary]:
         # NOTE: Met's search endpoint returns object IDs only, no summary data — every
         # result needs a full get_item() call. Caching is out of scope per ADR-0001.
-        response = await self._client.get(_SEARCH_URL, params={"q": query, "limit": limit})
+        # hasImages: the frontend drops image-less results, so asking for them here
+        # would spend the `limit` on works nobody sees (and on wasted get_item calls).
+        response = await self._client.get(
+            _SEARCH_URL, params={"q": query, "hasImages": "true", "limit": limit}
+        )
         response.raise_for_status()
         object_ids = response.json().get("objectIDs") or []
         return await gather_optional(

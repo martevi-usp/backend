@@ -81,6 +81,16 @@ async def test_search_summaries_have_no_dimensions(respx_mock, async_client):
     assert results[0].width_cm is None
 
 
+async def test_search_uses_images_exist_filter(respx_mock, async_client):
+    route = respx_mock.get(_SEARCH_URL).mock(return_value=httpx.Response(200, json={"records": []}))
+    provider = VamProvider(async_client)
+
+    await provider.search("teapot", limit=20)
+
+    assert route.calls.last.request.url.params["images_exist"] == "1"
+    assert route.calls.last.request.url.params["q"] == "teapot"
+
+
 async def test_browse_uses_images_exist_filter_and_computes_page(respx_mock, async_client):
     payload = {
         "records": [
