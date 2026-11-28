@@ -25,7 +25,28 @@ MEDIUM_TRANSLATIONS = {
     "woodcut": "xilogravura",
 }
 
+# Exact pt→en search terms the pt→en model gets wrong in ways that break a museum
+# search (e.g. "natureza morta" -> "dead nature" instead of "still life").
+QUERY_TRANSLATIONS = {
+    "água-forte": "etching",
+    "bordado": "embroidery",
+    "cena de gênero": "genre scene",
+    "madona": "madonna",
+    "natureza morta": "still life",
+    "natureza-morta": "still life",
+    "naturezas mortas": "still life",
+    "nu": "nude",
+    "nu feminino": "female nude",
+    "santa ceia": "last supper",
+    "virgem e o menino": "virgin and child",
+    "xilogravura": "woodcut",
+}
+
 T = TypeVar("T", bound=ArtworkSummary)
+
+
+def _normalized(text: str) -> str:
+    return " ".join(text.casefold().split())
 
 
 class TranslatingProvider:
@@ -40,34 +61,30 @@ class TranslatingProvider:
         self._provider = provider
         self._translator = translator
         # Optional reverse-direction (target->source) translator for search queries —
-        # see search()'s zero-result retry. None means query translation is disabled,
-        # matching every existing two-arg construction of this class.
+        # see search(). None means query translation is disabled, matching every
+        # existing two-arg construction of this class.
         self._query_translator = query_translator
         self.provider_id = provider.provider_id
 
     async def search(self, query: str, limit: int = 20) -> list[ArtworkSummary]:
-        summaries = await self._provider.search(query, limit)
-        if not summaries and self._query_translator is not None:
-            # Try the query as typed first (so "Van Gogh" isn't mangled); only fall
-            # back to a translated retry if that genuinely found nothing. Handles
-            # Portuguese search terms without a language-detection dependency.
-            try:
-                translated_query = await self._query_translator.translate(query)
-            except Exception as exc:
-                # Same reasoning as _translate_field below: the translation backend
-                # is an unofficial, no-SLA dependency — one flaky call must not 500
-                # the whole search. Fall back to the untranslated (already-empty)
-                # result rather than raising.
-                logger.warning(
-                    "Query translation failed for %r (provider=%r): %s: %s; using original query.",
-                    query,
-                    self.provider_id,
-                    type(exc).__name__,
-                    exc,
-                )
-                translated_query = query
-            if translated_query.strip().casefold() != query.strip().casefold():
-                summaries = await self._provider.search(translated_query, limit)
+        # Every query goes through pt→en first. English text and proper nouns come
+        # back unchanged ("Van Gogh", "teapot"), so those still cost one search as
+        # typed. A query that does change is searched translated first: providers
+        # with fuzzy matching (AIC, Met) return unrelated works for Portuguese words
+        # rather than nothing, so waiting for an empty result before translating
+        # rarely triggered. The query as typed only tops up a short translated
+        # result — sequentially, not concurrently, because Met and Rijksmuseum
+        # spend one request per result and Met blocks clients that send too many.
+        translated_query = await self._translate_query(query)
+        if _normalized(translated_query) == _normalized(query):
+            summaries = await self._provider.search(query, limit)
+        else:
+            summaries = await self._provider.search(translated_query, limit)
+            if len(summaries) < limit:
+                seen = {summary.id for summary in summaries}
+                extra = await self._provider.search(query, limit)
+                summaries += [summary for summary in extra if summary.id not in seen]
+                summaries = summaries[:limit]
         # Only "title" ever reaches the frontend from search() (ArtworkSummary has no
         # description/medium/culture) — a couple of adapters (Met, Rijksmuseum) return
         # full Artwork objects internally since they have no lightweight summary
@@ -78,6 +95,27 @@ class TranslatingProvider:
             (self._translate(summary, fields=("title",)) for summary in summaries),
             max_concurrency=10,
         )
+
+    async def _translate_query(self, query: str) -> str:
+        if self._query_translator is None:
+            return query
+        term = QUERY_TRANSLATIONS.get(_normalized(query))
+        if term is not None:
+            return term
+        try:
+            return await self._query_translator.translate(query)
+        except Exception as exc:
+            # Same reasoning as _translate_field below: the translation backend is
+            # an unofficial, no-SLA dependency — one flaky call must not 500 the
+            # whole search. Search with the query as typed instead.
+            logger.warning(
+                "Query translation failed for %r (provider=%r): %s: %s; using original query.",
+                query,
+                self.provider_id,
+                type(exc).__name__,
+                exc,
+            )
+            return query
 
     async def browse(self, limit: int = 20, offset: int = 0) -> list[ArtworkSummary]:
         summaries = await self._provider.browse(limit, offset)
@@ -104,7 +142,7 @@ class TranslatingProvider:
         if value is None:
             return field, None
         if field == "medium":
-            term = MEDIUM_TRANSLATIONS.get(" ".join(value.casefold().split()))
+            term = MEDIUM_TRANSLATIONS.get(_normalized(value))
             if term is not None:
                 return field, term
         try:

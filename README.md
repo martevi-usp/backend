@@ -56,11 +56,13 @@ model until the Brazilian Portuguese package is available.
 `harvard` is only registered when `HARVARD_API_KEY` is set: without a key
 it is left out of the cross-museum search, and `provider_id=harvard` is a `404`.
 
-`q` can be typed in **either English or Portuguese** — an already-English (or
-proper-noun) query is tried as-is first; if that returns nothing, the backend
-retries once with the query translated to English before giving up. This
-means a genuinely-empty result and "wrong language" both cost one extra
-round-trip on the backend, but the frontend never needs to translate the
+`q` can be typed in **either English or Portuguese**. The backend translates
+every query to English first, using a small glossary of art terms the model
+gets wrong (e.g. "natureza morta" → "still life") before the model itself.
+English text and proper nouns come back unchanged ("Van Gogh"), so they are
+searched once, as typed. A query that does change is searched in English
+first, and the query as typed only tops up the result when the English search
+returns fewer than `limit` items. The frontend never needs to translate the
 query itself or know which language the user typed.
 
 ```ts

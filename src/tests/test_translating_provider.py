@@ -217,8 +217,8 @@ async def test_search_only_translates_title_even_for_full_artwork_results():
 
 
 class _QuerySensitiveProvider:
-    """Test double whose search() only returns results for one exact query string —
-    used to verify TranslatingProvider's translated-query retry."""
+    """Test double whose search() only returns results for exact query strings —
+    used to verify TranslatingProvider's query translation."""
 
     def __init__(self, provider_id: str, results_by_query: dict[str, list[ArtworkSummary]]) -> None:
         self.provider_id = provider_id
@@ -244,57 +244,103 @@ class _MappingTranslator:
         return self._mapping.get(text, text)
 
 
-async def test_search_retries_with_translated_query_when_original_returns_nothing():
-    summary = _summary()
-    provider = _QuerySensitiveProvider("met", {"sunflowers": [summary]})
+def _summary_with_id(external_id: str) -> ArtworkSummary:
+    return _summary().model_copy(update={"id": f"met:{external_id}"})
+
+
+async def test_search_uses_translated_query_even_when_original_has_results():
+    # Fuzzy-matching providers return unrelated works for a Portuguese word instead
+    # of nothing, so translation can't wait for an empty result.
+    relevant = _summary_with_id("1")
+    unrelated = _summary_with_id("2")
+    provider = _QuerySensitiveProvider("met", {"sunflowers": [relevant], "girassóis": [unrelated]})
+    query_translator = _MappingTranslator({"girassóis": "sunflowers"})
+    translating = TranslatingProvider(provider, FakeTranslator(), query_translator)
+
+    results = await translating.search("girassóis", limit=1)
+
+    assert provider.search_calls == ["sunflowers"]
+    assert [r.id for r in results] == ["met:1"]
+
+
+async def test_search_tops_up_short_translated_result_with_original_query():
+    first = _summary_with_id("1")
+    second = _summary_with_id("2")
+    provider = _QuerySensitiveProvider("met", {"sunflowers": [first], "girassóis": [first, second]})
     query_translator = _MappingTranslator({"girassóis": "sunflowers"})
     translating = TranslatingProvider(provider, FakeTranslator(), query_translator)
 
     results = await translating.search("girassóis", limit=20)
 
-    assert provider.search_calls == ["girassóis", "sunflowers"]
-    assert len(results) == 1
-    assert results[0].id == summary.id
+    assert provider.search_calls == ["sunflowers", "girassóis"]
+    assert [r.id for r in results] == ["met:1", "met:2"]  # translated first, no duplicates
 
 
-async def test_search_does_not_retry_when_original_query_already_returns_results():
-    summary = _summary()
-    provider = _QuerySensitiveProvider("met", {"wheat": [summary]})
-    query_translator = _MappingTranslator({"wheat": "should-not-be-used"})
+async def test_search_top_up_never_exceeds_limit():
+    provider = _QuerySensitiveProvider(
+        "met",
+        {
+            "sunflowers": [_summary_with_id("1")],
+            "girassóis": [_summary_with_id("2"), _summary_with_id("3")],
+        },
+    )
+    query_translator = _MappingTranslator({"girassóis": "sunflowers"})
     translating = TranslatingProvider(provider, FakeTranslator(), query_translator)
 
-    await translating.search("wheat", limit=20)
+    results = await translating.search("girassóis", limit=2)
 
-    assert provider.search_calls == ["wheat"]
+    assert [r.id for r in results] == ["met:1", "met:2"]
 
 
-async def test_search_does_not_retry_without_query_translator():
+async def test_search_runs_once_when_translation_leaves_query_unchanged():
+    # English text and proper nouns come back from pt→en unchanged (apart from case).
+    provider = _QuerySensitiveProvider("met", {})
+    query_translator = _MappingTranslator({"van gogh": "Van Gogh"})
+    translating = TranslatingProvider(provider, FakeTranslator(), query_translator)
+
+    await translating.search("van gogh", limit=20)
+
+    assert provider.search_calls == ["van gogh"]
+
+
+async def test_search_uses_glossary_for_terms_the_model_mistranslates():
+    provider = _QuerySensitiveProvider("met", {"still life": [_summary()]})
+    query_translator = _MappingTranslator({"natureza morta": "dead nature"})
+    translating = TranslatingProvider(provider, FakeTranslator(), query_translator)
+
+    results = await translating.search("  Natureza   Morta ", limit=1)
+
+    assert provider.search_calls == ["still life"]
+    assert len(results) == 1
+
+
+async def test_search_does_not_translate_without_query_translator():
     provider = _QuerySensitiveProvider("met", {})
     translating = TranslatingProvider(provider, FakeTranslator())  # no query_translator
 
-    results = await translating.search("girassóis", limit=20)
+    results = await translating.search("natureza morta", limit=20)
 
     assert results == []
-    assert provider.search_calls == ["girassóis"]
+    assert provider.search_calls == ["natureza morta"]
 
 
 class _FailingQueryTranslator:
     """Test double whose translate() always raises — for testing that a flaky
-    query-translation call degrades to the raw (empty) result instead of a 500."""
+    query-translation call degrades to searching as typed instead of a 500."""
 
     async def translate(self, text: str) -> str:
         raise RuntimeError("backend unavailable")
 
 
-async def test_search_query_translation_failure_falls_back_to_raw_result(caplog):
-    provider = _QuerySensitiveProvider("met", {"sunflowers": [_summary()]})
+async def test_search_query_translation_failure_falls_back_to_original_query(caplog):
+    provider = _QuerySensitiveProvider("met", {"girassóis": [_summary()]})
     translating = TranslatingProvider(provider, FakeTranslator(), _FailingQueryTranslator())
 
     with caplog.at_level("WARNING"):
         results = await translating.search("girassóis", limit=20)
 
-    assert results == []  # not a 500, and no incorrect retry with garbage text
-    assert provider.search_calls == ["girassóis"]  # never retried — translation never resolved
+    assert len(results) == 1  # not a 500 — searched as typed instead
+    assert provider.search_calls == ["girassóis"]
     assert "Query translation failed" in caplog.text
 
 
