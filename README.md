@@ -41,6 +41,12 @@ ADR-0002) — on a translation failure (e.g. a corrupted/missing model file)
 a field silently falls back to its original English text rather than
 erroring the whole request, so don't assume every response is 100% pt-BR.
 
+When updating an existing Docker development stack, rebuild the backend
+image with `docker compose up -d --build backend` from the orchestration
+checkout. Code reload can pick up the new settings while the running image
+still only contains the old `en→pt` model. The backend uses that installed
+model until the Brazilian Portuguese package is available.
+
 ### Search one museum
 
 `GET /artworks?q=<query>&provider_id=<id>&limit=<n>`

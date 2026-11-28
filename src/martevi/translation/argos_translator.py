@@ -1,10 +1,13 @@
 import asyncio
+import logging
 import threading
 
 try:
+    import argostranslate.package as argos_package
     import argostranslate.translate as argos_translate
 except ModuleNotFoundError as exc:
     _ARGOS_IMPORT_ERROR = exc
+    argos_package = None
 
     class _ArgosTranslateUnavailable:
         @staticmethod
@@ -15,6 +18,8 @@ except ModuleNotFoundError as exc:
             ) from _ARGOS_IMPORT_ERROR
 
     argos_translate = _ArgosTranslateUnavailable()
+
+logger = logging.getLogger(__name__)
 
 # Argos builds each language pair's CTranslate2 model lazily on its first
 # translate() call, with no lock. Under a fan-out search dozens of to_thread
@@ -37,6 +42,33 @@ def _translate_blocking(text: str, source: str, target: str) -> str:
     return argos_translate.translate(text, source, target)
 
 
+def _resolve_target(source: str, target: str, fallback_target: str | None) -> str:
+    if fallback_target is None or argos_package is None:
+        return target
+
+    try:
+        installed = {
+            (pkg.from_code, pkg.to_code)
+            for pkg in argos_package.get_installed_packages()
+            if pkg.type == "translate"
+        }
+    except (OSError, ValueError):
+        logger.warning("Could not inspect installed Argos packages.", exc_info=True)
+        return target
+
+    if (source, target) not in installed and (source, fallback_target) in installed:
+        logger.warning(
+            "Argos package %s→%s is missing. Using installed %s→%s; rebuild the backend image "
+            "to install the preferred model.",
+            source,
+            target,
+            source,
+            fallback_target,
+        )
+        return fallback_target
+    return target
+
+
 class ArgosTranslator:
     """Translator backed by Argos Translate — a real, fully offline neural MT
     engine (CTranslate2 under the hood). Runs in-process with zero network calls
@@ -52,9 +84,9 @@ class ArgosTranslator:
     Docker image.
     """
 
-    def __init__(self, source: str, target: str) -> None:
+    def __init__(self, source: str, target: str, *, fallback_target: str | None = None) -> None:
         self._source = source
-        self._target = target
+        self._target = _resolve_target(source, target, fallback_target)
         # Per-instance, unbounded, process-lifetime cache — same reasoning as the
         # translator this replaces: this process only ever handles a small,
         # repeated vocabulary (search suggestion chips, common titles), and

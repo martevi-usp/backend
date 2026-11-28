@@ -28,4 +28,4 @@ async def test_registry_uses_brazilian_portuguese_for_content(async_client):
     with patch("martevi.providers.registry.ArgosTranslator") as translator:
         build_registry(async_client)
 
-    assert translator.call_args_list == [call("en", "pb"), call("pt", "en")]
+    assert translator.call_args_list == [call("en", "pb", fallback_target="pt"), call("pt", "en")]

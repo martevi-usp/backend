@@ -1,6 +1,32 @@
+from types import SimpleNamespace
 from unittest.mock import patch
 
+import pytest
+
 from martevi.translation.argos_translator import ArgosTranslator
+
+
+@pytest.mark.parametrize(
+    ("installed_pairs", "expected"),
+    [
+        ([("en", "pt"), ("pt", "en")], "pt"),
+        ([("en", "pb"), ("en", "pt")], "pb"),
+        ([("pt", "en")], "pb"),
+    ],
+)
+async def test_translate_prefers_brazilian_portuguese_when_available(installed_pairs, expected):
+    packages = [
+        SimpleNamespace(from_code=source, to_code=target, type="translate")
+        for source, target in installed_pairs
+    ]
+    with (
+        patch("martevi.translation.argos_translator.argos_package") as argos_package,
+        patch("martevi.translation.argos_translator.argos_translate.translate") as translate,
+    ):
+        argos_package.get_installed_packages.return_value = packages
+        translator = ArgosTranslator("en", "pb", fallback_target="pt")
+        await translator.translate("Portrait")
+        translate.assert_called_once_with("Portrait", "en", expected)
 
 
 async def test_translate_delegates_to_argos_with_configured_languages():
