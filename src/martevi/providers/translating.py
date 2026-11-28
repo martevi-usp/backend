@@ -11,6 +11,20 @@ logger = logging.getLogger(__name__)
 
 TRANSLATABLE_FIELDS: tuple[str, ...] = ("title", "description", "medium", "culture")
 
+# Exact medium labels keep art terminology consistent without changing titles
+# or matching parts of longer labels whose additional details must be preserved.
+MEDIUM_TRANSLATIONS = {
+    "cast in bronze": "fundido em bronze",
+    "etching": "água-forte",
+    "graphite on paper": "grafite sobre papel",
+    "ink on paper": "tinta sobre papel",
+    "oil on canvas": "óleo sobre tela",
+    "oil on panel": "óleo sobre painel",
+    "watercolor on paper": "aquarela sobre papel",
+    "watercolour on paper": "aquarela sobre papel",
+    "woodcut": "xilogravura",
+}
+
 T = TypeVar("T", bound=ArtworkSummary)
 
 
@@ -89,6 +103,10 @@ class TranslatingProvider:
         value = getattr(model, field)
         if value is None:
             return field, None
+        if field == "medium":
+            term = MEDIUM_TRANSLATIONS.get(" ".join(value.casefold().split()))
+            if term is not None:
+                return field, term
         try:
             return field, await self._translator.translate(value)
         except Exception as exc:

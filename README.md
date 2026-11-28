@@ -32,9 +32,11 @@ Base URL in dev: `http://127.0.0.1:8000` (or `VITE_API_URL` from the root
 `.env`). Full interactive docs (OpenAPI/Swagger) are always at `/docs` —
 this section is a task-oriented companion for frontend integration.
 `title`/`description`/`medium`/`culture` arrive already translated to
-pt-BR (see ADR-0001, revised by ADR-0002); everything else (dates,
-dimensions, ids, URLs) passes through untouched. Translation runs fully
-offline (Argos Translate, in-process, no network call at request time —
+pt-BR (see ADR-0001, revised by ADR-0002). The Argos package uses `pb` for
+Brazilian Portuguese, and exact matches in the artwork medium glossary
+receive a curated translation before falling back to the model. Everything
+else (dates, dimensions, ids, URLs) passes through untouched. Translation
+runs fully offline (Argos Translate, in-process, no network call at request time —
 ADR-0002) — on a translation failure (e.g. a corrupted/missing model file)
 a field silently falls back to its original English text rather than
 erroring the whole request, so don't assume every response is 100% pt-BR.
