@@ -1,6 +1,6 @@
-"""Downloads and installs the Argos Translate language packages this backend
-needs (en<->pt) so the running container never needs network access for
-translation at request time — see ADR-0002.
+"""Install Argos Translate packages for offline content and query translation.
+
+The backend uses en→pb for content and pt→en for query retries (ADR-0002).
 
 Run once, at Docker build time (backend/Dockerfile's `base` stage), not at
 container startup or on first request. Needs network access itself (to fetch
@@ -11,7 +11,7 @@ server* never does.
 import argostranslate.package as package
 import argostranslate.translate as translate
 
-LANGUAGE_PAIRS = [("en", "pt"), ("pt", "en")]
+LANGUAGE_PAIRS = [("en", "pb"), ("pt", "en")]
 
 
 def main() -> None:

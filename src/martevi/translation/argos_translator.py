@@ -16,10 +16,6 @@ except ModuleNotFoundError as exc:
 
     argos_translate = _ArgosTranslateUnavailable()
 
-# Argos Translate has no pt-BR/pt-PT distinction — just "pt". Accepted as a
-# known simplification (same spirit as this project's other documented
-# approximations, e.g. EDAN's free-text dimensions) rather than a bug.
-
 # Argos builds each language pair's CTranslate2 model lazily on its first
 # translate() call, with no lock. Under a fan-out search dozens of to_thread
 # calls hit a cold pair at once, each builds its own copy of the model, and
@@ -52,8 +48,8 @@ class ArgosTranslator:
     which had a real, unofficial 5 req/s ceiling that a large fan-out search
     could exceed under real traffic — see ADR-0002. Reversing that decision
     trades network latency + rate-limit risk for local CPU inference (roughly
-    40ms/title once the model is warm, confirmed empirically) and a larger
-    Docker image (~80MB per language-pair model).
+    40ms/title with the original en→pt package, see ADR-0002) and a larger
+    Docker image.
     """
 
     def __init__(self, source: str, target: str) -> None:

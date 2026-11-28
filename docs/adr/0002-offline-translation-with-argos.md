@@ -4,6 +4,10 @@
 **Date:** 2026-09-13
 **Deciders:** martevi backend owner(s)
 
+The original `en→pt` package discussed below was replaced with Argos's
+`en→pb` package for Brazilian Portuguese. Query retries still use `pt→en`.
+The original model measurements below were made before this package change.
+
 ## Context
 
 ADR-0001 chose `deep-translator`'s unofficial MyMemory backend for V1, explicitly flagging the risk: "unofficial/reverse-engineered Google endpoint — no SLA, can break or get IP-throttled if traffic grows" — and named its own trigger for revisiting that choice, under Option D (Argos Translate): "Worth revisiting only if network-dependent translation becomes a reliability problem in production."
@@ -26,7 +30,8 @@ Replace `deep-translator`/MyMemory with **Argos Translate** — a real, open-sou
 - `ArgosTranslator` (`backend/src/martevi/translation/argos_translator.py`) implements the same `Translator` protocol ADR-0001 already defined (`async def translate(text: str) -> str`), so `TranslatingProvider` needs no changes at all — it depends only on that protocol.
 - Model installation happens once, at **Docker build time** (`backend/src/scripts/install_translation_models.py`, invoked from a `RUN` step in `backend/Dockerfile`'s `base` stage), not at container startup or on first request — the built image already has both `en→pt` and `pt→en` models baked in, so the running container is fully offline for translation.
 - Argos's sentence-boundary-detector is itself backed by Stanza, whose default `Pipeline(...)` call unconditionally tries to fetch a resources index from `raw.githubusercontent.com` even when the package is already installed locally — this would silently reintroduce a network dependency at request time. `argos_translator.py` patches `StanzaSentencizer.lazy_pipeline` to use `stanza.DownloadMethod.REUSE_RESOURCES` instead, which reuses whatever `resources.json` is already cached under the installed package's own `stanza/` subdirectory. That cache is guaranteed to exist and be complete because `install_translation_models.py` runs one real `translate()` call per direction at build time (while the network is still available), not just `package.install_from_path()` — installing a package alone never touches Stanza's resources at all. Verified directly: `docker run --rm --network none <image> ...` translates correctly in both directions.
-- Argos has no `pt-BR`/`pt-PT` distinction — just `pt`. Accepted as a known simplification, same spirit as this project's other documented approximations (e.g. EDAN's free-text dimensions in ADR-0001).
+- The initial configuration used Argos's generic `pt` package. The current
+  package index also lists Brazilian Portuguese under `pb`.
 - `TranslatingProvider`'s existing try/except-and-fall-back-to-original-text resilience (both around query translation and `_translate_field`) is unchanged and stays as useful defense-in-depth — a corrupted or missing model file is still a real failure mode worth degrading gracefully from, even though a local engine has no network failure mode to guard against.
 
 ## Options Considered
@@ -53,7 +58,6 @@ Replace `deep-translator`/MyMemory with **Argos Translate** — a real, open-sou
 
 - The running backend container never needs network access to translate — verified with `docker run --rm --network none`.
 - Docker image size grows by roughly 80MB per language pair (2 pairs: `en→pt`, `pt→en`) plus the `argostranslate`/`stanza`/CTranslate2 dependency tree itself. Accepted as the direct cost of removing the rate-limit failure mode.
-- `pt` instead of `pt-BR` is a known, accepted simplification — Argos Translate has no regional Portuguese variants.
 - Per-call cost moves from network latency (and its associated rate-limit/outage risk) to local CPU inference. Under concurrent load this is bounded by CPU, not by an external service's throttle — a materially different (and here, better-understood) scaling characteristic.
 - `backend/README.md` and `.claude/STEERING.md`'s "known risks" section, which documented MyMemory's no-SLA risk, need to be updated to reflect this change (tracked as a docs follow-up).
 - Changing the language-pair set (e.g. adding a third language) requires rebuilding the Docker image so the new pair's models and warmed-up Stanza cache get baked in — this can't be done at runtime the way a network-backed translator's language list could be.

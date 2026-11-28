@@ -79,7 +79,7 @@ async def test_search_leaves_non_translatable_summary_fields_untouched():
 
 
 async def test_get_item_translates_title_description_medium_culture():
-    original = _full_artwork()
+    original = _full_artwork().model_copy(update={"medium": "Oil on canvas mounted on board"})
     provider = FakeProvider("met", [], {original.id: original})
     translating = TranslatingProvider(provider, FakeTranslator())
 
@@ -90,6 +90,22 @@ async def test_get_item_translates_title_description_medium_culture():
     assert result.description == f"PT::{original.description}"
     assert result.medium == f"PT::{original.medium}"
     assert result.culture == f"PT::{original.culture}"
+
+
+async def test_medium_glossary_applies_only_to_the_medium_field():
+    label = "  Oil on   CANVAS "
+    original = _full_artwork().model_copy(update={"title": label, "medium": label})
+    provider = FakeProvider("met", [], {original.id: original})
+    translator = FakeTranslator()
+    translating = TranslatingProvider(provider, translator)
+
+    result = await translating.get_item(original.id)
+
+    assert result is not None
+    assert result.medium == "óleo sobre tela"
+    assert result.title == f"PT::{label}"
+    assert translator.calls.count(label) == 1
+    assert original.medium == label
 
 
 async def test_get_item_leaves_non_translatable_artwork_fields_untouched():

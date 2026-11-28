@@ -17,7 +17,7 @@ from martevi.translation import ArgosTranslator
 
 
 def build_registry(client: httpx.AsyncClient) -> dict[str, MuseumProvider]:
-    translator = ArgosTranslator("en", "pt")  # outbound result fields
+    translator = ArgosTranslator("en", "pb")  # Argos's code for Brazilian Portuguese
     query_translator = ArgosTranslator("pt", "en")  # inbound queries
     adapters: list[MuseumProvider] = [
         MetProvider(client),
