@@ -57,6 +57,18 @@ async def test_search_fans_out_to_get_item_per_id(respx_mock, async_client):
     assert results[0].id == "met:436535"
 
 
+async def test_search_asks_only_for_objects_with_images(respx_mock, async_client):
+    route = respx_mock.get(_SEARCH_URL).mock(
+        return_value=httpx.Response(200, json={"total": 1, "objectIDs": [436535]})
+    )
+    respx_mock.get(_OBJECT_URL).mock(return_value=httpx.Response(200, json=_OBJECT))
+    provider = MetProvider(async_client)
+
+    await provider.search("wheat", limit=20)
+
+    assert route.calls.last.request.url.params["hasImages"] == "true"
+
+
 async def test_browse_uses_highlight_and_has_images_filters(respx_mock, async_client):
     route = respx_mock.get(_SEARCH_URL).mock(
         return_value=httpx.Response(200, json={"total": 1, "objectIDs": [436535]})

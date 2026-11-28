@@ -21,8 +21,11 @@ class RijksmuseumProvider:
     async def search(self, query: str, limit: int = 20) -> list[ArtworkSummary]:
         # NOTE: search returns bare Linked Data ids only, no summary data — every
         # result needs a full get_item() call. Caching is out of scope per ADR-0001.
+        # imageAvailable: the frontend drops image-less results, so asking for them
+        # here would spend the `limit` on works nobody sees (and on wasted get_item calls).
         response = await self._client.get(
-            f"{_SEARCH_BASE}/search/collection", params={"title": query}
+            f"{_SEARCH_BASE}/search/collection",
+            params={"title": query, "imageAvailable": "true"},
         )
         response.raise_for_status()
         items = response.json().get("orderedItems") or []

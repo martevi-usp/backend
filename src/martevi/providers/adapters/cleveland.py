@@ -15,7 +15,11 @@ class ClevelandProvider:
         self._client = client
 
     async def search(self, query: str, limit: int = 20) -> list[ArtworkSummary]:
-        response = await self._client.get(f"{_BASE}/artworks/", params={"q": query, "limit": limit})
+        # has_image: the frontend drops image-less results, so asking for them here
+        # would spend the `limit` on works nobody sees.
+        response = await self._client.get(
+            f"{_BASE}/artworks/", params={"q": query, "has_image": 1, "limit": limit}
+        )
         response.raise_for_status()
         return [self._to_artwork(item) for item in response.json().get("data") or []]
 

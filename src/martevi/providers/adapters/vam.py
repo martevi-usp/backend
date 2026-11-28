@@ -15,8 +15,10 @@ class VamProvider:
         self._client = client
 
     async def search(self, query: str, limit: int = 20) -> list[ArtworkSummary]:
+        # images_exist: the frontend drops image-less results, so asking for them
+        # here would spend the `limit` on works nobody sees.
         response = await self._client.get(
-            f"{_BASE}/objects/search", params={"q": query, "page_size": limit}
+            f"{_BASE}/objects/search", params={"q": query, "images_exist": 1, "page_size": limit}
         )
         response.raise_for_status()
         return [self._to_summary(item) for item in response.json().get("records") or []]
