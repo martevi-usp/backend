@@ -4,11 +4,28 @@ from martevi.providers._internal.dimensions import parse_positional
 from martevi.schema import Artwork, ArtworkSummary
 
 _BASE = "https://api.si.edu/openaccess/api/v1.0"
+# The plain /search endpoint covers the whole Smithsonian (library records,
+# natural-history specimens, archives): its first results for an art query were
+# books with no images. The art_design category is the art and design museums.
+_ART_SEARCH_URL = f"{_BASE}/category/art_design/search"
+# online_media_type alone isn't enough: rights-restricted records (e.g. many
+# National Portrait Gallery ones) are tagged with images but ship no media.
+# Field values must be quoted; unquoted, the filter matches unrelated records.
+_IMAGE_FILTERS = 'online_media_type:"Images" AND media_usage:"CC0"'
+# EDAN parses `q` as a query language: an unbalanced quote returns nothing, and
+# parentheses switch multi-word queries from all-words to any-word matching.
+_QUERY_SYNTAX = str.maketrans({char: " " for char in '"():'})
+
+
+def _art_query(query: str) -> str:
+    terms = " ".join(query.translate(_QUERY_SYNTAX).split())
+    return f"{terms} AND {_IMAGE_FILTERS}" if terms else _IMAGE_FILTERS
 
 
 class SmithsonianProvider:
-    """Smithsonian Open Access API (EDAN). Works with the shared DEMO_KEY
-    (~30 req/hr/IP); a free api.data.gov key raises that to 1000/hr."""
+    """Smithsonian Open Access API (EDAN). Works with the shared DEMO_KEY,
+    throttled to 10 req/hr per IP (shared by every visitor once deployed); a free
+    api.data.gov key raises that to 1000/hr."""
 
     provider_id = "smithsonian"
 
@@ -18,20 +35,20 @@ class SmithsonianProvider:
 
     async def search(self, query: str, limit: int = 20) -> list[ArtworkSummary]:
         response = await self._client.get(
-            f"{_BASE}/search",
-            params={"q": query, "api_key": self._api_key, "rows": limit},
+            _ART_SEARCH_URL,
+            params={"q": _art_query(query), "api_key": self._api_key, "rows": limit},
         )
         response.raise_for_status()
         rows = (response.json().get("response") or {}).get("rows") or []
         return [self._to_artwork(row) for row in rows]
 
     async def browse(self, limit: int = 20, offset: int = 0) -> list[ArtworkSummary]:
-        # EDAN's `q` is required (empty/missing 400s) but a single common letter
-        # matches virtually the whole collection (confirmed live: ~2.8M rows) —
+        # EDAN's `q` is required (empty/missing 400s); the image filters alone
+        # match the whole art_design category with CC0 images (~82k objects).
         # `start` is EDAN's real, native offset, confirmed to shift the window.
         response = await self._client.get(
-            f"{_BASE}/search",
-            params={"q": "a", "api_key": self._api_key, "rows": limit, "start": offset},
+            _ART_SEARCH_URL,
+            params={"q": _IMAGE_FILTERS, "api_key": self._api_key, "rows": limit, "start": offset},
         )
         response.raise_for_status()
         rows = (response.json().get("response") or {}).get("rows") or []
