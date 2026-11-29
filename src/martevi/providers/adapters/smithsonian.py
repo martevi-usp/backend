@@ -12,6 +12,12 @@ _ART_SEARCH_URL = f"{_BASE}/category/art_design/search"
 # National Portrait Gallery ones) are tagged with images but ship no media.
 # Field values must be quoted; unquoted, the filter matches unrelated records.
 _IMAGE_FILTERS = 'online_media_type:"Images" AND media_usage:"CC0"'
+# Browse (no query) starts with the American Art Museum only: across the whole
+# category, the first page EDAN returns is mostly National Portrait Gallery and
+# Cooper Hewitt records whose advertised images 404 on ids.si.edu (3 of 24 loaded,
+# measured live). Every SAAM image sampled loaded, across pages 1 to 101. Search
+# with a query still covers every art_design unit, where images loaded 200/200.
+_BROWSE_QUERY = f'{_IMAGE_FILTERS} AND unit_code:"SAAM"'
 # EDAN parses `q` as a query language: an unbalanced quote returns nothing, and
 # parentheses switch multi-word queries from all-words to any-word matching.
 _QUERY_SYNTAX = str.maketrans({char: " " for char in '"():'})
@@ -43,12 +49,12 @@ class SmithsonianProvider:
         return [self._to_artwork(row) for row in rows]
 
     async def browse(self, limit: int = 20, offset: int = 0) -> list[ArtworkSummary]:
-        # EDAN's `q` is required (empty/missing 400s); the image filters alone
-        # match the whole art_design category with CC0 images (~82k objects).
-        # `start` is EDAN's real, native offset, confirmed to shift the window.
+        # EDAN's `q` is required (empty/missing 400s); see _BROWSE_QUERY for why
+        # it is limited to SAAM (~13k objects). `start` is EDAN's real, native
+        # offset, confirmed to shift the window.
         response = await self._client.get(
             _ART_SEARCH_URL,
-            params={"q": _IMAGE_FILTERS, "api_key": self._api_key, "rows": limit, "start": offset},
+            params={"q": _BROWSE_QUERY, "api_key": self._api_key, "rows": limit, "start": offset},
         )
         response.raise_for_status()
         rows = (response.json().get("response") or {}).get("rows") or []
