@@ -24,6 +24,16 @@ from martevi.providers._internal.titles import fix_translated_title
             "Virgem e Criança com Santos",
             "Virgem e o Menino com Santos",
         ),
+        ("Sidewall - fragment", "Parede lateral - fragmento", "Papel de parede - fragmento"),
+        ("Sidewall - sample", "Lado da parede - amostra", "Papel de parede - amostra"),
+        ("Sidewall sample", "Amostra de parede lateral", "Amostra de papel de parede"),
+        ("Sidewall and border", "Parede lateral e fronteira", "Papel de parede e barrado"),
+        ("Sidewall (USA)", '"Sidewall" (EUA)', "Papel de parede (EUA)"),
+        (
+            "Cup and Saucer, from a Tea Service",
+            "Copo e Saucer, de um serviço de chá",
+            "Xícara e pires, de um serviço de chá",
+        ),
         ("Teapot", "Bule.", "Bule"),
         ("Mount Fuji", "Monte Fuji.", "Monte Fuji"),
     ],
@@ -42,6 +52,10 @@ def test_leaves_words_alone_when_the_source_lacks_the_phrase():
     # "Chefe" is the right word here; the fix only fires for a source "Head of".
     assert fix_translated_title("Chief of the Tribe", "Chefe da Tribo") == "Chefe da Tribo"
     assert fix_translated_title("Life Goes On", "Ainda a vida continua") == "Ainda a vida continua"
+    # "Fronteira" stays when the source is about a frontier, not a border.
+    assert fix_translated_title("The Frontier", "A Fronteira") == "A Fronteira"
+    # Frieze is also an art fair; only whole titles are glossary entries.
+    assert fix_translated_title("Frieze Week", "Semana Frieze") == "Semana Frieze"
 
 
 def test_leaves_correct_translations_unchanged():
