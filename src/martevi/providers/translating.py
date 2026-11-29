@@ -3,6 +3,11 @@ import logging
 from typing import TypeVar
 
 from martevi.providers._internal.concurrency import gather_ordered
+from martevi.providers._internal.titles import (
+    TITLE_TRANSLATIONS,
+    fix_translated_title,
+    normalized,
+)
 from martevi.providers.base import MuseumProvider
 from martevi.schema import Artwork, ArtworkSummary
 from martevi.translation.base import Translator
@@ -107,8 +112,15 @@ class TranslatingProvider:
             term = MEDIUM_TRANSLATIONS.get(" ".join(value.casefold().split()))
             if term is not None:
                 return field, term
+        if field == "title":
+            term = TITLE_TRANSLATIONS.get(normalized(value))
+            if term is not None:
+                return field, term
         try:
-            return field, await self._translator.translate(value)
+            translated = await self._translator.translate(value)
+            if field == "title":
+                translated = fix_translated_title(value, translated)
+            return field, translated
         except Exception as exc:
             # The translation backend is an unofficial, no-SLA dependency (see
             # CHANGELOG.md) — one flaky call must not 500 the whole request. Fall

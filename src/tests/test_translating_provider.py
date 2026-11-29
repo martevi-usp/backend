@@ -369,3 +369,33 @@ async def test_double_wrapping_composes():
 
     assert result is not None
     assert result.title == f"OUTER::INNER::{original.title}"
+
+
+async def test_title_glossary_replaces_whole_title_without_calling_translator():
+    summary = _summary().model_copy(update={"title": "  Still   LIFE "})
+    translator = FakeTranslator()
+    translating = TranslatingProvider(FakeProvider("met", summaries=[summary]), translator)
+
+    results = await translating.search("anything", limit=20)
+
+    assert results[0].title == "Natureza-morta"
+    assert translator.calls == []
+
+
+async def test_title_phrase_fixes_apply_to_title_only():
+    artwork = _full_artwork().model_copy(
+        update={"title": "Still Life with Fish", "description": "Still life with fish."}
+    )
+    translator = _MappingTranslator(
+        {
+            "Still Life with Fish": "Ainda Vida com Peixe",
+            "Still life with fish.": "Ainda vida com peixe.",
+        }
+    )
+    translating = TranslatingProvider(FakeProvider("met", items={"x": artwork}), translator)
+
+    result = await translating.get_item("x")
+
+    assert result is not None
+    assert result.title == "Natureza-morta com Peixe"
+    assert result.description == "Ainda vida com peixe."  # description is untouched
