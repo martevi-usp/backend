@@ -53,6 +53,8 @@ model until the Brazilian Portuguese package is available.
 
 `provider_id` is one of `met`, `aic`, `cleveland`, `harvard`,
 `rijksmuseum`, `smithsonian`, `vam`. `limit` defaults to 20 (max 100).
+`harvard` is only registered when `HARVARD_API_KEY` is set: without a key
+it is left out of the cross-museum search, and `provider_id=harvard` is a `404`.
 
 `q` can be typed in **either English or Portuguese** — an already-English (or
 proper-noun) query is tried as-is first; if that returns nothing, the backend
@@ -92,8 +94,9 @@ detail view (no `description`/`medium`/`culture`/etc.).
 
 ### Search across every museum ("Museu Martevi")
 
-Omit `provider_id` and the same endpoint fans out to all 7 providers at
-once, tolerating any one of them being down or throttled:
+Omit `provider_id` and the same endpoint fans out to every registered provider
+(all 7 with a Harvard key, 6 without) at once, tolerating any one of them being
+down or throttled:
 
 ```ts
 const res = await fetch(`${API_URL}/artworks?q=sunflowers`);
