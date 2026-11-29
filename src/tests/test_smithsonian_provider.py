@@ -1,9 +1,11 @@
 import httpx
+import pytest
 
 from martevi.providers.adapters.smithsonian import SmithsonianProvider
 
-_SEARCH_URL = "https://api.si.edu/openaccess/api/v1.0/search"
+_SEARCH_URL = "https://api.si.edu/openaccess/api/v1.0/category/art_design/search"
 _ITEM_URL = "https://api.si.edu/openaccess/api/v1.0/content/edanmdm:saam_1985.66.403_415"
+_IMAGE_FILTERS = 'online_media_type:"Images" AND media_usage:"CC0"'
 
 _RECORD = {
     "id": "edanmdm:saam_1985.66.403_415",
@@ -75,7 +77,10 @@ async def test_thumbnail_falls_back_to_thumbnail_image_without_a_screen_image(
                             "idsId": "SAAM-1985.66.403415_1",
                             "thumbnail": "https://example.org/legacy-thumb.jpg",
                             "resources": [
-                                {"label": "Thumbnail Image", "url": "https://example.org/thumb.jpg"},
+                                {
+                                    "label": "Thumbnail Image",
+                                    "url": "https://example.org/thumb.jpg",
+                                },
                             ],
                         }
                     ]
@@ -154,7 +159,7 @@ async def test_search_returns_full_rows_and_uses_demo_key_fallback(respx_mock, a
     assert results[0].id == "smithsonian:edanmdm:saam_1985.66.403_415"
 
 
-async def test_browse_uses_broad_query_and_native_start_offset(respx_mock, async_client):
+async def test_browse_uses_image_filters_and_native_start_offset(respx_mock, async_client):
     payload = {"response": {"rows": [_RECORD]}}
     route = respx_mock.get(_SEARCH_URL).mock(return_value=httpx.Response(200, json=payload))
     provider = SmithsonianProvider(async_client, api_key="DEMO_KEY")
@@ -162,5 +167,52 @@ async def test_browse_uses_broad_query_and_native_start_offset(respx_mock, async
     results = await provider.browse(limit=10, offset=20)
 
     assert len(results) == 1
+    assert route.calls.last.request.url.params["q"] == _IMAGE_FILTERS
     assert route.calls.last.request.url.params["start"] == "20"
     assert route.calls.last.request.url.params["rows"] == "10"
+
+
+async def test_search_targets_art_category_and_asks_only_for_cc0_images(respx_mock, async_client):
+    route = respx_mock.get(_SEARCH_URL).mock(
+        return_value=httpx.Response(200, json={"response": {"rows": []}})
+    )
+    provider = SmithsonianProvider(async_client, api_key="test-key")
+
+    await provider.search("portrait of a woman", limit=10)
+
+    params = route.calls.last.request.url.params
+    assert params["q"] == f"portrait of a woman AND {_IMAGE_FILTERS}"
+    assert params["api_key"] == "test-key"
+    assert params["rows"] == "10"
+
+
+@pytest.mark.parametrize(
+    ("query", "terms"),
+    [
+        ('say "hello', "say hello"),  # an unbalanced quote made EDAN return nothing
+        ("(Van Gogh)", "Van Gogh"),  # parentheses would match any word, not all
+        ("women: portraits", "women portraits"),
+    ],
+)
+async def test_search_strips_query_syntax_from_user_text(respx_mock, async_client, query, terms):
+    route = respx_mock.get(_SEARCH_URL).mock(
+        return_value=httpx.Response(200, json={"response": {"rows": []}})
+    )
+    provider = SmithsonianProvider(async_client, api_key="test-key")
+
+    await provider.search(query, limit=10)
+
+    assert route.calls.last.request.url.params["q"] == f"{terms} AND {_IMAGE_FILTERS}"
+
+
+async def test_search_with_only_syntax_characters_falls_back_to_the_filters(
+    respx_mock, async_client
+):
+    route = respx_mock.get(_SEARCH_URL).mock(
+        return_value=httpx.Response(200, json={"response": {"rows": []}})
+    )
+    provider = SmithsonianProvider(async_client, api_key="test-key")
+
+    await provider.search('" ( )', limit=10)
+
+    assert route.calls.last.request.url.params["q"] == _IMAGE_FILTERS
