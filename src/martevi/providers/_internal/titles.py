@@ -27,6 +27,12 @@ TITLE_TRANSLATIONS = {
     "frieze": "Friso",
     "frieze fragment": "Fragmento de friso",
     "genre scene": "Cena de gênero",
+    "ink well": "Tinteiro",
+    "inkstand": "Tinteiro",
+    "inkwell": "Tinteiro",
+    "inkwell and stand": "Tinteiro com suporte",
+    "inkwell stand": "Suporte de tinteiro",
+    "inkwell stand and lid": "Suporte e tampa de tinteiro",
     "jar": "Pote",
     "mug": "Caneca",
     "night watch": "A Ronda Noturna",
@@ -38,6 +44,10 @@ TITLE_TRANSLATIONS = {
     "self-portrait": "Autorretrato",
     "shawl": "Xale",
     "sidewall": "Papel de parede",
+    "silhouette": "Silhueta",
+    "silhouette of a lady": "Silhueta de uma dama",
+    "silhouette of a man": "Silhueta de homem",
+    "silhouette of a woman": "Silhueta de mulher",
     "sketchbook": "Caderno de esboços",
     "still life": "Natureza-morta",
     "the night watch": "A Ronda Noturna",
@@ -85,6 +95,40 @@ _PHRASE_FIXES: tuple[tuple[re.Pattern[str], re.Pattern[str], str], ...] = (
         re.compile(r"\bcups? and saucers?\b", re.IGNORECASE),
         re.compile(r"\bcopos? e (?:saucers?|pires)\b", re.IGNORECASE),
         "xícara e pires",
+    ),
+    # The model leaves "Silhouette" in English and picks the wrong preposition:
+    # "Retrato de Silhouette", "Retrato Silhouette" -> "Retrato em silhueta".
+    (
+        re.compile(r"\bsilhouette\b", re.IGNORECASE),
+        re.compile(r"\b(?:auto-retrato|autorretrato) (?:de |em )?silhouette\b", re.IGNORECASE),
+        "autorretrato em silhueta",
+    ),
+    (
+        re.compile(r"\bsilhouette\b", re.IGNORECASE),
+        re.compile(r"\bretrato (?:de |em )?silhouette\b", re.IGNORECASE),
+        "retrato em silhueta",
+    ),
+    (
+        re.compile(r"\bsilhouettes?\b", re.IGNORECASE),
+        re.compile(r"\bsilhouettes\b", re.IGNORECASE),
+        "silhuetas",
+    ),
+    (
+        re.compile(r"\bsilhouette\b", re.IGNORECASE),
+        re.compile(r"\bsilhouette\b", re.IGNORECASE),
+        "silhueta",
+    ),
+    # "Inkwell" stays in English (sometimes misspelt "Tinkwell"); "inkstand"
+    # becomes "banca de tinta".
+    (
+        re.compile(r"\bink(?:well|stand)s?\b", re.IGNORECASE),
+        re.compile(r"\buma banca de tinta\b", re.IGNORECASE),
+        "um tinteiro",
+    ),
+    (
+        re.compile(r"\bink(?:well|stand)s?\b", re.IGNORECASE),
+        re.compile(r"\bt?ink(?:well|stand)\b|\bbanca de tinta\b|\bpoço de tinta\b", re.IGNORECASE),
+        "tinteiro",
     ),
 )
 
