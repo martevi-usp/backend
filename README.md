@@ -18,6 +18,17 @@ pip install -e ".[dev]"
 fastapi dev main.py
 ```
 
+Run the backend tests with coverage from `src/`:
+
+```bash
+pytest --cov=martevi --cov-report=term-missing --cov-report=html:htmlcov --cov-report=xml:coverage.xml
+rm -f htmlcov/.gitignore
+```
+
+This prints line coverage in the terminal and writes HTML to `src/htmlcov/`
+and Cobertura XML to `src/coverage.xml`. Remove the generated `htmlcov/.gitignore`
+so the HTML report files appear in `git status`.
+
 Interactive API docs: http://127.0.0.1:8000/docs
 
 > **Heads up:** if you scaffolded this before `pyproject.toml` existed, your
